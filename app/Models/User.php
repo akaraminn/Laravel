@@ -38,4 +38,9 @@ class User extends Authenticatable
         return $this->hasMany(Task::class);
     }
     // --- SAMPAI DI SINI ---
+
+    public function comments()
+    {
+        return $this->hasMany(Comment::class);
+    }
 }

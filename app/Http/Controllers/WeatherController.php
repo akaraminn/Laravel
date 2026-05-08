@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Comment;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 
 class WeatherController extends Controller
 {
@@ -23,8 +26,10 @@ class WeatherController extends Controller
         ['name' => 'Pasuruan', 'latitude' => -7.6453, 'longitude' => 112.9075],
     ];
 
-    public function index()
+    public function index(Request $request)
     {
+        $search = trim((string) $request->query('q', ''));
+
         $weatherByCity = Cache::remember('east_java_weather', now()->addMinutes(10), function () {
             $weatherByCity = [];
 
@@ -35,9 +40,31 @@ class WeatherController extends Controller
             return $weatherByCity;
         });
 
+        if ($search !== '') {
+            $weatherByCity = collect($weatherByCity)
+                ->filter(fn (array $weather) => str_contains(strtolower($weather['city']), strtolower($search)))
+                ->values()
+                ->all();
+        }
+
+        $visibleCities = collect($weatherByCity)->pluck('city')->all();
+        $comments = collect();
+
+        if (Schema::hasTable('comments')) {
+            $query = Comment::with('user')->latest();
+
+            if (Schema::hasColumn('comments', 'city')) {
+                $query->whereIn('city', $visibleCities);
+            }
+
+            $comments = $query->get()->groupBy(fn (Comment $comment) => $comment->city ?? 'Surabaya');
+        }
+
         return view('weather.index', [
             'weatherByCity' => $weatherByCity,
             'generatedAt' => now('Asia/Jakarta'),
+            'commentsByCity' => $comments,
+            'search' => $search,
         ]);
     }
 
